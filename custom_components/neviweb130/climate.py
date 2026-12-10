@@ -3262,125 +3262,131 @@ class Neviweb130Thermostat(CoordinatorEntity, ClimateEntity):
 
     async def async_do_stat(self, start):
         """Get device energy statistic."""
-        if start - self._energy_stat_time > self._stat_interval and self._energy_stat_time != 0:
-            today = dt_util.now().astimezone(dt_util.DEFAULT_TIME_ZONE).date()
-            current_month = today.month
-            current_day = today.day
-            if not self._is_HC:
-                device_monthly_stats = await self._client.async_get_device_monthly_stats(self._id, False)
-                _LOGGER.debug("%s device_monthly_stats = %s", self._name, device_monthly_stats)
-                if device_monthly_stats is not None and len(device_monthly_stats) > 1:
-                    n = len(device_monthly_stats)
-                    monthly_kwh_count = 0.0
-                    k = 0
-                    while k < n:
-                        monthly_kwh_count += safe_number(device_monthly_stats[k]["period"]) / 1000
-                        k += 1
-                    self._monthly_kwh_count = round(monthly_kwh_count, 3)
-                    self._month_kwh = round(safe_number(device_monthly_stats[n - 1]["period"]) / 1000, 3)
-                    dt_month = dt_util.parse_datetime(device_monthly_stats[n - 1]["date"])
-                    if dt_month is not None:
-                        dt_month = dt_util.as_local(dt_month)
-                        _LOGGER.debug("stat month = %s", dt_month.month)
-                    else:
-                        _LOGGER.debug("stat month = unknown (invalid date from Neviweb)")
-                else:
-                    self._month_kwh = 0.0
-                    msg = await translate_error(self.hass, "no_stat", param="monthly", name=self._name)
-                    _LOGGER.warning(msg)
-                device_daily_stats = await self._client.async_get_device_daily_stats(self._id, False)
-                _LOGGER.debug("%s device_daily_stats = %s", self._name, device_daily_stats)
-                if device_daily_stats is not None and len(device_daily_stats) > 1:
-                    n = len(device_daily_stats)
-                    daily_kwh_count = 0.0
-                    k = 0
-                    while k < n:
-                        dt = dt_util.parse_datetime(device_daily_stats[k]["date"])
-                        if dt and dt_util.as_local(dt).month == current_month:
-                            daily_kwh_count += safe_number(device_daily_stats[k]["period"]) / 1000
-                        k += 1
-                    self._daily_kwh_count = round(daily_kwh_count, 3)
-                    self._today_kwh = round(safe_number(device_daily_stats[n - 1]["period"]) / 1000, 3)
-                    dt_day = dt_util.parse_datetime(device_daily_stats[n - 1]["date"])
-                    if dt_day is not None:
-                        dt_day = dt_util.as_local(dt_day)
-                        _LOGGER.debug("stat day = %s", dt_day.day)
-                    else:
-                        _LOGGER.debug("stat day = unknown (invalid date from Neviweb)")
-                else:
-                    self._today_kwh = 0.0
-                    msg = await translate_error(self.hass, "no_stat", param="daily", name=self._name)
-                    _LOGGER.warning(msg)
-                device_hourly_stats = await self._client.async_get_device_hourly_stats(self._id, False)
-                _LOGGER.debug(
-                    "%s device hourly stat (SKU: %s): %s, size = %s",
-                    self._name,
-                    self._sku,
-                    device_hourly_stats,
-                    len(device_hourly_stats),
-                )
-                if device_hourly_stats is not None and len(device_hourly_stats) > 1:
-                    n = len(device_hourly_stats)
-                    hourly_kwh_count = 0.0
-                    k = 0
-                    while k < n:
-                        dt = dt_util.parse_datetime(device_hourly_stats[k]["date"])
-                        if dt and dt_util.as_local(dt).day == current_day:
-                            hourly_kwh_count += safe_number(device_hourly_stats[k]["period"]) / 1000
-                        k += 1
-                    self._hourly_kwh_count = round(hourly_kwh_count, 3)
-                    self._hour_kwh = round(safe_number(device_hourly_stats[n - 1]["period"]) / 1000, 3)
-                    self._marker = device_hourly_stats[n - 1]["date"]
-                    dt_hour = dt_util.parse_datetime(device_hourly_stats[n - 1]["date"])
-                    if dt_hour is not None:
-                        dt_hour = dt_util.as_local(dt_hour)
-                        _LOGGER.debug("stat hour = %s", dt_hour.hour)
-                    else:
-                        _LOGGER.debug("stat hour = unknown (invalid date from Neviweb)")
-                else:
-                    self._hour_kwh = 0.0
-                    msg = await translate_error(self.hass, "no_stat", param="hourly", name=self._name)
-                    _LOGGER.warning(msg)
-                if self._total_kwh_count == 0.0:
-                    self._total_kwh_count = round(
-                        self._monthly_kwh_count + self._daily_kwh_count + self._hourly_kwh_count,
-                        3,
-                    )
-                    await async_add_data(
-                        self._conf_dir, self._device_dict, self._id, self._total_kwh_count, self._marker
-                    )
-                    self._mark = self._marker
-                else:
-                    if self._marker != self._mark:
-                        self._total_kwh_count += round(self._hour_kwh, 3)
-                        await save_data(
-                            self._id, self._device_dict, self._total_kwh_count, self._marker, self._conf_dir
-                        )
-                        self._mark = self._marker
-                _LOGGER.debug("Device dict updated: %s", self._device_dict)
-                self._energy_stat_time = time.time()
-            else:
-                device_hourly_stats = await self._client.async_get_device_hourly_stats(self._id, True)
-                _LOGGER.debug(
-                    "%s device hourly stats (SKU: %s): %s, size = %s",
-                    self._name,
-                    self._sku,
-                    device_hourly_stats,
-                    len(device_hourly_stats),
-                )
-                # HC devices currently only support hourly stats; daily/monthly not available yet
-                stats_map = {
-                    "hourly": device_hourly_stats,
-                    # "daily": device_daily_stats,
-                    # "monthly": device_monthly_stats,
-                }
-                # Get the hourly stats
-                for prefix in RUNTIME_PREFIXES:
-                    if prefix in stats_map:
-                        update_runtime_stats(self, stats_map[prefix], TH6_MODES_VALUES, prefix)
+        # received energy stats are in watts
+        divisor = 1000
 
+        # First stat timestamp
         if self._energy_stat_time == 0:
             self._energy_stat_time = start
+            return
+
+        if (start - self._energy_stat_time) < self._stat_interval:
+            return
+
+        if not self._is_HC:
+
+            # keep a trace of total count in case it is not yet assign (sum of all available stats)
+            total_kwh_count = 0.0
+
+            # it may be interesting to return a tuple with "units" and "history"
+            device_monthly_stats = await self._client.async_get_device_monthly_stats(self._id, False)
+            # _LOGGER.debug("%s device_monthly_stats = %s", self._name, device_monthly_stats)
+            if device_monthly_stats is not None and len(device_monthly_stats) > 0:
+
+                # the monthly count is the total used for the current year
+                monthly_kwh_count = 0.0
+                for monthly_stat in device_monthly_stats:
+                    month_usage = safe_number(monthly_stat["period"]) / divisor
+                    # add only stats for current year
+                    dt_month = dt_util.parse_datetime(monthly_stat["date"])
+                    if (dt_month is not None and dt_month.year == dt_util.now().year):
+                        monthly_kwh_count += month_usage
+
+                    # total is the sum of all available data
+                    total_kwh_count += month_usage
+
+                self._monthly_kwh_count = round(monthly_kwh_count, 2)
+
+                # the monthly data is the total used for the current month
+                self._month_kwh = round(safe_number(device_monthly_stats[-1]["period"]), 2) / divisor
+
+                dt_month = dt_util.parse_datetime(device_monthly_stats[-1]["date"])
+                if dt_month is not None:
+                    _LOGGER.debug("stat month = %s", dt_month.month)
+                else:
+                    _LOGGER.debug("stat month = unknown (invalid date from Neviweb)")
+            else:
+                self._month_kwh = 0.0
+                msg = await translate_error(self.hass, "no_stat", param="monthly", name=self._name)
+                _LOGGER.warning(msg)
+
+            device_daily_stats = await self._client.async_get_device_daily_stats(self._id, False)
+            # _LOGGER.debug("%s device_daily_stats = %s", self._name, device_daily_stats)
+            if device_daily_stats is not None and len(device_daily_stats) > 0:
+
+                # the daily count is the total used for the current month
+                self._daily_kwh_count = self._month_kwh
+
+                # the daily data is the total used for the current day
+                self._today_kwh = round(safe_number(device_daily_stats[-1]["period"]), 2) / divisor
+
+                dt_day = dt_util.parse_datetime(device_daily_stats[-1]["date"])
+                if dt_day is not None:
+                    _LOGGER.debug("stat day = %s", dt_day.day)
+                else:
+                    _LOGGER.debug("stat day = unknown (invalid date from Neviweb)")
+            else:
+                self._today_kwh = 0.0
+                msg = await translate_error(self.hass, "no_stat", param="daily", name=self._name)
+                _LOGGER.warning(msg)
+
+            device_hourly_stats = await self._client.async_get_device_hourly_stats(self._id, False)
+            # _LOGGER.debug("%s device_hourly_stats = %s", self._name, device_hourly_stats)
+            if device_hourly_stats is not None and len(device_hourly_stats) > 0:
+
+                # the hourly count is the total count for the current day
+                self._hourly_kwh_count = self._today_kwh
+
+                # the hourly data is the total used for the last hour
+                self._hour_kwh = round(safe_number(device_hourly_stats[-1]["period"]), 2) / divisor
+
+                self._marker = device_hourly_stats[-1]["date"]
+                dt_hour = dt_util.parse_datetime(device_hourly_stats[-1]["date"])
+                if dt_hour is not None:
+                    # use local time only for hours since other stats doesn't care of hours
+                    dt_hour = dt_util.as_local(dt_hour)
+                    _LOGGER.debug("stat hour = %s", dt_hour.hour)
+                else:
+                    _LOGGER.debug("stat hour = unknown (invalid date from Neviweb)")
+            else:
+                self._hour_kwh = 0.0
+                msg = await translate_error(self.hass, "no_stat", param="hourly", name=self._name)
+                _LOGGER.warning(msg)
+
+            if self._total_kwh_count == 0.0:
+                self._total_kwh_count = round(total_kwh_count, 3)
+                await async_add_data(self._conf_dir, self._device_dict, self._id, self._total_kwh_count, self._marker)
+                self._mark = self._marker
+            else:
+                if self._marker != self._mark:
+                    self._total_kwh_count += round(self._hour_kwh, 3)
+                    await save_data(self._id, self._device_dict, self._total_kwh_count, self._marker, self._conf_dir)
+                    self._mark = self._marker
+
+            _LOGGER.debug("Device dict updated: %s", self._device_dict)
+            self.async_write_ha_state()
+            self._energy_stat_time = time.time()
+
+        else:
+            # Special case for Heat/Cool devices that supports only hourly stats
+            device_hourly_stats = await self._client.async_get_device_hourly_stats(self._id, True)
+            _LOGGER.debug(
+                "%s device hourly stats (SKU: %s): %s, size = %s",
+                self._name,
+                self._sku,
+                device_hourly_stats,
+                len(device_hourly_stats),
+            )
+            # HC devices currently only support hourly stats; daily/monthly not available yet
+            stats_map = {
+                "hourly": device_hourly_stats,
+                # "daily": device_daily_stats,
+                # "monthly": device_monthly_stats,
+            }
+            # Get the hourly stats
+            for prefix in RUNTIME_PREFIXES:
+                if prefix in stats_map:
+                    update_runtime_stats(self, stats_map[prefix], TH6_MODES_VALUES, prefix)
 
     async def async_get_sensor_error_code(self):
         """Get device sensor error code."""
