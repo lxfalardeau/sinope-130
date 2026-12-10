@@ -937,6 +937,7 @@ class Neviweb130Client:
         else:
             if "history" in raw:
                 _LOGGER.debug("Received monthly stats for device %s: %s", device_id, raw["history"])
+                # returning a tuple with ["unit"] and ["history"] may helps for further conversions
                 return raw["history"]
 
         # Unexpected structure
@@ -994,6 +995,7 @@ class Neviweb130Client:
         else:
             if "history" in raw:
                 _LOGGER.debug("Received daily stats for device %s: %s", device_id, raw["history"])
+                # returning a tuple with ["unit"] and ["history"] may helps for further conversions
                 return raw["history"]
 
         # Unexpected structure
@@ -1048,6 +1050,7 @@ class Neviweb130Client:
         else:
             if "history" in raw:
                 _LOGGER.debug("Received hourly stats for device %s: %s", device_id, raw["history"])
+                # returning a tuple with ["unit"] and ["history"] may helps for further conversions
                 return raw["history"]
 
         # Unexpected structure
