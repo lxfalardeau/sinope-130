@@ -78,6 +78,7 @@ from .helpers import (
     async_safe_get_device_attributes,
     safe_number,
     translate_error,
+    async_delayed_refresh,
 )
 from .schema import (
     HA_TO_NEVIWEB_TIMER,
@@ -892,10 +893,14 @@ class Neviweb130Light(CoordinatorEntity, LightEntity):
             self._brightness_pct = brightness_pct
         self._onoff = "on"
 
+        await async_delayed_refresh(self, wifi=self._is_wifi)
+
     async def async_turn_off(self, **kwargs):
         """Turn the light off."""
         await self._client.async_set_onoff(self._id, "off")
         self._onoff = MODE_OFF
+
+        await async_delayed_refresh(self, wifi=self._is_wifi)
 
     async def async_set_phase_control(self, value):
         """Change phase control parameter, reverse or forward."""
